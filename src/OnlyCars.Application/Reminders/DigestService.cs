@@ -72,9 +72,14 @@ public class DigestService(IAppDbContext db, ReminderService reminders, IOptions
                         db.NotificationRules.Remove(added); // detaches a failed insert, so the next user's save doesn't retry it
                     }
 
-                    // The user id only: no address, key or provider message, which can echo the address.
-                    logger.LogError("Daily digest for user {UserId} failed: {Error} {Status}", user.Id, ex.GetType().Name,
-                        (ex as HttpRequestException)?.StatusCode);
+                    // The user id and the provider's status only: no address, key or provider message, which can echo the address.
+                    var status = ex switch
+                    {
+                        EmailSendException e => e.Status,
+                        HttpRequestException h => h.StatusCode?.ToString(),
+                        _ => null
+                    };
+                    logger.LogError("Daily digest for user {UserId} failed: {Error} {Status}", user.Id, ex.GetType().Name, status);
                 }
             }
 

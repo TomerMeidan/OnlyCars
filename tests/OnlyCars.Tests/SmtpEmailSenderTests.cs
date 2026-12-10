@@ -1,3 +1,4 @@
+using System.Net.Mail;
 using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,6 +30,18 @@ public class SmtpEmailSenderTests
         Assert.Null(SenderFor(new() { ["ResendApiKey"] = "re_x" }));
         Assert.Null(SenderFor(new() { ["SmtpUser"] = "cars@gmail.com" }));
         Assert.Null(SenderFor(new()));
+    }
+
+    [Fact]
+    public void ARefusedSend_KeepsTheStatus_NotTheServersText()
+    {
+        var refused = new SmtpFailedRecipientException(SmtpStatusCode.MailboxUnavailable, "owner@example.com");
+
+        var e = SmtpEmailSender.Failure(refused);
+
+        Assert.Equal("MailboxUnavailable", e.Status);
+        Assert.DoesNotContain("owner@example.com", e.Message);
+        Assert.Null(e.InnerException);
     }
 
     [Fact]
