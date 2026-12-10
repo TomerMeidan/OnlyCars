@@ -21,10 +21,12 @@ public sealed class SmtpEmailSender(string host, int port, string user, string p
         }
         catch (SmtpException ex)
         {
-            // Status only: the server's text can repeat the address, which must not reach the logs.
-            throw new InvalidOperationException($"SMTP send failed: {ex.StatusCode}.");
+            throw Failure(ex);
         }
     }
+
+    /// <summary>Status only: the server's text can repeat the address, which must not reach the logs.</summary>
+    public static EmailSendException Failure(SmtpException ex) => new(ex.StatusCode.ToString());
 
     /// <summary>UTF-8 HTML, so Hebrew subjects and bodies arrive intact. From is "OnlyCars &lt;me@gmail.com&gt;" or a bare address.</summary>
     public static MailMessage Message(string from, string to, string subject, string html) =>

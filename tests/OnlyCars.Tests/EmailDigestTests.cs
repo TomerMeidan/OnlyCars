@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using OnlyCars.Api.Controllers;
@@ -147,6 +148,21 @@ public class EmailDigestTests
     }
 
     [Fact]
+    public async Task ARefusedAddress_LogsTheProvidersStatus_NotTheAddress()
+    {
+        var user = await UserAsync("gone@cars.test");
+        await ToDoAsync(user.Id, await CarAsync(user.Id), "Wash");
+        sender.FailFor = "gone@cars.test";
+        sender.Failure = new EmailSendException("MailboxUnavailable");
+        var logger = new ListLogger<DigestService>();
+
+        await new DigestService(db, new ReminderService(db), Options.Create(new EmailOptions()), logger, sender).RunAsync(Today);
+
+        var line = Assert.Single(logger.Lines, l => l.Level == LogLevel.Error);
+        Assert.Equal($"Daily digest for user {user.Id} failed: EmailSendException MailboxUnavailable", line.Message);
+    }
+
+    [Fact]
     public async Task Run_WithoutASender_SendsNothing()
     {
         var me = await UserAsync("me@cars.test");
@@ -247,13 +263,14 @@ public class EmailDigestTests
     {
         public List<(string To, string Subject, string Html)> Sent { get; } = [];
         public string? FailFor { get; set; }
+        public Exception? Failure { get; set; }
 
         public async Task SendAsync(string to, string subject, string html, CancellationToken ct = default)
         {
             await Task.Delay(10, ct); // lets two runs overlap
             if (to == FailFor)
             {
-                throw new HttpRequestException("Resend returned 500.", null, System.Net.HttpStatusCode.InternalServerError);
+                throw Failure ?? new HttpRequestException("Resend returned 500.", null, System.Net.HttpStatusCode.InternalServerError);
             }
 
             lock (Sent)
